@@ -37,13 +37,13 @@
 #include <errno.h>
 #include <sys/time.h>
 #include <sys/ioctl.h>
-#include <spawn.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <libgen.h>
 #include <math.h>
 #ifdef __APPLE__
   #include <mach-o/dyld.h>   // Für _NSGetExecutablePath
+  #include <libproc.h>      // proc_pidpath
 #endif
 #include <limits.h>
 #include "receiver.h"
@@ -149,10 +149,8 @@ static pthread_t rigctld_thread;
 static gint rigctld_thread_started = 0;
 static gint rigctld_thread_stop = 0;
 static pid_t rigctld_pid = 0;
-extern char **environ;  // wird von posix_spawnp benötigt
 
 static atomic_int tcp_running = 0;
-static char rigctld_path[PATH_MAX];
 
 static int server_socket = -1;
 static struct sockaddr_in server_address;
@@ -1036,17 +1034,77 @@ static void *lpf_udp_listener(void *arg) {
   pthread_exit(NULL);
 }
 
-static pid_t get_pid_by_name(const char *process_name) {
-  char command[256];
-  // -n = neueste (letzte gestartete) Instanz
-  // snprintf(command, sizeof(command), "pgrep -n %s", process_name);
-  // -f durchsucht die ganze Kommandozeile, nicht nur die ersten 15 Zeichen
-  snprintf(command, sizeof(command), "pgrep -n -f '%s'", process_name);
-  FILE* fp = popen(command, "r");
-  if (!fp) { return 0; }
+// pgrep -f is only a candidate search: arguments of unrelated processes
+// can contain our executable name, and Linux truncates the short comm name.
+static int is_rigctld_process(pid_t pid) {
+  if (pid <= 1 || pid == getpid()) { return 0; }
+#ifdef __APPLE__
+  char path[PROC_PIDPATHINFO_MAXSIZE];
+  if (proc_pidpath(pid, path, sizeof(path)) <= 0) { return 0; }
+#elif defined(__linux__)
+  char link[64];
+  char path[PATH_MAX];
+  snprintf(link, sizeof(link), "/proc/%ld/exe", (long) pid);
+  ssize_t len = readlink(link, path, sizeof(path) - 1);
+  if (len < 0 || (size_t) len >= sizeof(path) - 1) { return 0; }
+  path[len] = '\0';
+  // An old executable can still be running after a package update.
+  const char deleted[] = " (deleted)";
+  if ((size_t) len >= sizeof(deleted) - 1
+      && strcmp(path + len - (sizeof(deleted) - 1), deleted) == 0) {
+    path[len - (sizeof(deleted) - 1)] = '\0';
+  }
+#else
+  // On other UNIX systems use the exact process name, not its arguments.
+  char pid_arg[32];
+  char *output = NULL;
+  int status;
+  snprintf(pid_arg, sizeof(pid_arg), "%ld", (long) pid);
+  char *argv[] = { "ps", "-p", pid_arg, "-o", "comm=", NULL };
+  if (!g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
+                    &output, NULL, &status, NULL)) { return 0; }
+  int match = 0;
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && output != NULL) {
+    g_strstrip(output);
+    const char *name = strrchr(output, '/');
+    match = strcmp(name ? name + 1 : output, "rigctld_deskhpsdr") == 0;
+  }
+  g_free(output);
+  return match;
+#endif
+#if defined(__APPLE__) || defined(__linux__)
+  const char *name = strrchr(path, '/');
+  return strcmp(name ? name + 1 : path, "rigctld_deskhpsdr") == 0;
+#endif
+}
+
+static pid_t find_old_rigctld(void) {
+  char uid[32];
+  char *output = NULL;
+  int status;
+  snprintf(uid, sizeof(uid), "%lu", (unsigned long) geteuid());
+  // No shell and no -n: an unrelated newer match must not hide the daemon.
+  char *argv[] = { "pgrep", "-u", uid, "-f", "[r]igctld_deskhpsdr", NULL };
+  if (!g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
+                    &output, NULL, &status, NULL)) { return 0; }
   pid_t pid = 0;
-  fscanf(fp, "%d", &pid);  // Lies die erste Zeile (PID)
-  pclose(fp);
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && output != NULL) {
+    char *cursor = output;
+    while (*cursor != '\0') {
+      char *end;
+      errno = 0;
+      long candidate = strtol(cursor, &end, 10);
+      if (end == cursor) { break; }
+      if (errno == 0 && candidate > 1 && (long)(pid_t) candidate == candidate
+          && is_rigctld_process((pid_t) candidate)) {
+        pid = (pid_t) candidate;
+        break;
+      }
+      cursor = end;
+      while (*cursor == '\n' || *cursor == '\r' || *cursor == ' ' || *cursor == '\t') { cursor++; }
+    }
+  }
+  g_free(output);
   return pid;
 }
 
@@ -1096,12 +1154,13 @@ static char *mac_get_rigctld_path(void) {
       return NULL;
     }
     char *exec_dir = dirname(exec_path);
+    char rigctld_path[PATH_MAX];
     snprintf(rigctld_path, sizeof(rigctld_path), "%s/../Resources/rigctld_deskhpsdr", exec_dir);
     if (access(rigctld_path, X_OK) != 0) {
       t_perror("rigctld_deskhpsdr nicht gefunden oder nicht ausführbar\n");
       return NULL;
     }
-    return rigctld_path;
+    return strdup(rigctld_path);
   } else {
     t_print("%s: macOS: %s start from command line.\n", __func__, PGNAME);
     return find_in_path("rigctld_deskhpsdr");
@@ -1113,23 +1172,23 @@ static void start_rigctld(void) {
   char rigctld_target_port[16];
   snprintf(rigctld_target_port, sizeof(rigctld_target_port), ":%u", rigctl_tcp_port);
   t_print("%s: rigctld_target_port is %s\n", __func__, rigctld_target_port);
-  pid_t running_pid = get_pid_by_name("rigctld_deskhpsdr");
-  if (running_pid > 0) {
+  pid_t running_pid = find_old_rigctld();
+  if (running_pid > 0 && is_rigctld_process(running_pid)) {
     t_print("%s: Stop old rigctld (PID %d)...\n", __func__, running_pid);
     if (kill(running_pid, SIGTERM) == 0) {
       int stopped = 0;
       for (int i = 0; i < 20; i++) {
-        if (kill(running_pid, 0) != 0 && errno == ESRCH) {
+        if (!is_rigctld_process(running_pid)) {
           stopped = 1;
           break;
         }
         usleep(100000);
       }
-      if (!stopped) {
+      if (!stopped && is_rigctld_process(running_pid)) {
         t_print("%s: old rigctld did not terminate, killing PID %d...\n", __func__, running_pid);
         kill(running_pid, SIGKILL);
         for (int i = 0; i < 10; i++) {
-          if (kill(running_pid, 0) != 0 && errno == ESRCH) {
+          if (!is_rigctld_process(running_pid)) {
             break;
           }
           usleep(100000);
@@ -1148,6 +1207,7 @@ static void start_rigctld(void) {
   if (!rigctld_path || access(rigctld_path, X_OK) != 0) {
     rigctld_enabled = 0;
     t_perror("rigctld_deskhpsdr nicht gefunden oder nicht ausführbar\n");
+    free(rigctld_path);
     return;
   }
   t_print("%s: rigctld_deskhpsdr gefunden: %s\n", __func__, rigctld_path);
@@ -1158,28 +1218,77 @@ static void start_rigctld(void) {
     "-r", rigctld_target_port,
     NULL
   };
-  pid_t pid;
-  int status = posix_spawn(&pid, rigctld_path, NULL, NULL, args, environ);
-  if (status == 0) {
+  // Do not inherit application descriptors (CAT/SDR sockets, serial ports,
+  // etc.). GLib closes them in the child before exec unless explicitly asked
+  // to leave them open. Keep standard streams and our waitpid-based monitor.
+  GPid pid;
+  GError *error = NULL;
+  gboolean started = g_spawn_async(NULL, args, NULL,
+                                   G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_CHILD_INHERITS_STDIN
+                                   | G_SPAWN_CLOEXEC_PIPES,
+                                   NULL, NULL, &pid, &error);
+  free(rigctld_path);
+  if (started) {
     rigctld_pid = pid;
     t_print("%s: rigctld gestartet mit PID %d\n", __func__, pid);
   } else {
     rigctld_enabled = 0;
-    t_perror("posix_spawn fehlgeschlagen\n");
+    t_print("%s: g_spawn_async fehlgeschlagen: %s\n", __func__, error->message);
+    g_error_free(error);
   }
 }
 
-// Funktion zum Stoppen von rigctld
-void stop_rigctld(void) {
-  if (rigctld_pid == 0) { return; }  // Läuft nicht
-  t_print("%s:Stoppe rigctld (PID %d)...\n", __func__, rigctld_pid);
-  kill(rigctld_pid, SIGTERM);  // Oder SIGKILL bei Bedarf
-  waitpid(rigctld_pid, NULL, 0);  // Warten bis beendet
+// The monitor thread is the sole owner of rigctld_pid and the child.
+// Return 1 if there is no child left, 0 if it is still running, -1 on error.
+static int reap_rigctld(int options) {
+  if (rigctld_pid == 0) { return 1; }
+  int status;
+  pid_t result;
+  do {
+    result = waitpid(rigctld_pid, &status, options);
+  } while (result < 0 && errno == EINTR);
+  if (result == 0) { return 0; }
+  if (result < 0) {
+    if (errno != ECHILD) {
+      t_print("%s: waitpid failed for PID %d: %s\n", __func__, rigctld_pid, strerror(errno));
+      return -1;
+    }
+    t_print("%s: PID %d is no longer our child\n", __func__, rigctld_pid);
+  } else if (WIFEXITED(status)) {
+    t_print("%s: PID %d exited with status %d\n", __func__, rigctld_pid, WEXITSTATUS(status));
+  } else if (WIFSIGNALED(status)) {
+    t_print("%s: PID %d terminated by signal %d\n", __func__, rigctld_pid, WTERMSIG(status));
+  }
   rigctld_pid = 0;
+  return 1;
+}
+
+static void stop_rigctld(void) {
+  // Reap a child which has already exited instead of signalling its PID.
+  if (reap_rigctld(WNOHANG) != 0) { return; }
+  t_print("%s: Stoppe rigctld (PID %d)...\n", __func__, rigctld_pid);
+  if (kill(rigctld_pid, SIGTERM) < 0 && errno != ESRCH) {
+    t_print("%s: SIGTERM failed: %s\n", __func__, strerror(errno));
+    return;
+  }
+  // Same grace period as the existing orphan cleanup path.
+  for (int i = 0; i < 20; i++) {
+    if (reap_rigctld(WNOHANG) != 0) { return; }
+    g_usleep(100000);
+  }
+  if (reap_rigctld(WNOHANG) != 0) { return; }
+  t_print("%s: rigctld did not terminate, killing PID %d...\n", __func__, rigctld_pid);
+  if (kill(rigctld_pid, SIGKILL) < 0 && errno != ESRCH) {
+    t_print("%s: SIGKILL failed: %s\n", __func__, strerror(errno));
+    return;
+  }
+  reap_rigctld(0);
 }
 
 static void *rigctld_control_thread(void *arg) {
   while (!g_atomic_int_get(&rigctld_thread_stop)) {
+    // A successful spawn does not imply the daemon is still alive.
+    reap_rigctld(WNOHANG);
     int enabled = atomic_load_explicit(&rigctld_enabled, memory_order_acquire);
     if (enabled && rigctld_pid == 0) {
       start_rigctld();

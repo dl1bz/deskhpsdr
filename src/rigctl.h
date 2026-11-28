@@ -77,6 +77,5 @@ extern int rigctl_tcp_autoreporting;
 extern int autogain_is_adjusted;
 extern atomic_int rigctld_enabled;
 extern atomic_int use_rigctld;
-extern void stop_rigctld (void);
 
 #endif // RIGCTL_H

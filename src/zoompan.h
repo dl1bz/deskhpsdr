@@ -28,6 +28,7 @@ extern GtkWidget *zoompan_init(int my_width, int my_height);
 extern int zoompan_active_receiver_changed(void *data);
 
 extern void set_pan(int rx, double value);
+extern void set_pan_automatic(int rx, double value);
 extern void set_zoom(int rx, double value);
 
 extern void remote_set_pan(int rx, double value);

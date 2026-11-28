@@ -124,7 +124,7 @@ pthread_t deskhpsdr_main_thread;  // global
 static int instance_lock_fd = -1;
 
 static int acquire_instance_lock(void) {
-  instance_lock_fd = open("/tmp/deskhpsdr.lock", O_RDWR | O_CREAT, 0600);
+  instance_lock_fd = open("/tmp/deskhpsdr.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   if (instance_lock_fd < 0) {
     return 0;
   }

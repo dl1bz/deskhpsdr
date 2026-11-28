@@ -1238,11 +1238,11 @@ void rx_frequency_changed(RECEIVER *rx) {
       if (rx_low <= min_display) {
         rx->pan = rx->pan - (rx->width / 2);
         if (rx->pan < 0) { rx->pan = 0; }
-        set_pan(rx_id, rx->pan);
+        set_pan_automatic(rx_id, rx->pan);
       } else if (rx_high >= max_display) {
         rx->pan = rx->pan + (rx->width / 2);
         if (rx->pan > (rx->pixels - rx->width)) { rx->pan = rx->pixels - rx->width; }
-        set_pan(rx_id, rx->pan);
+        set_pan_automatic(rx_id, rx->pan);
       }
     }
     //

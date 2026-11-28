@@ -62,6 +62,11 @@ static GtkWidget *sliders;
 static guint scale_timer;
 static enum ACTION scale_status = NO_ACTION;
 static GtkWidget *scale_dialog;
+static gboolean popup_nonmodal;
+
+void sliders_set_popup_nonmodal(gboolean enabled) {
+  popup_nonmodal = enabled;
+}
 
 static GtkWidget *af_gain_label;
 static GtkWidget *af_gain_btn;
@@ -209,10 +214,22 @@ static const char *nr_labels[] = {
 // Putting this into a separate function avoids much code repetition.
 //
 
-int scale_timeout_cb(gpointer data) {
-  gtk_widget_destroy(scale_dialog);
+static void scale_destroy_cb(GtkWidget *widget, gpointer data) {
+  (void) data;
+  if (widget != scale_dialog) { return; }
+  if (scale_timer != 0) {
+    g_source_remove(scale_timer);
+    scale_timer = 0;
+  }
+  scale_dialog = NULL;
   scale_status = NO_ACTION;
-  return FALSE;
+}
+
+int scale_timeout_cb(gpointer data) {
+  (void) data;
+  scale_timer = 0;
+  if (scale_dialog != NULL) { gtk_widget_destroy(scale_dialog); }
+  return G_SOURCE_REMOVE;
 }
 
 void sliders_hide_row(int row) {
@@ -257,9 +274,7 @@ void show_popup_slider(enum ACTION action, int rx, double min, double max, doubl
   //
   if (scale_status != action || scale_rx != rx) {
     if (scale_status != NO_ACTION) {
-      g_source_remove(scale_timer);
-      gtk_widget_destroy(scale_dialog);
-      scale_status = NO_ACTION;
+      gtk_widget_destroy(scale_dialog);  // destroy callback cancels timer and clears state
     }
   }
   if (scale_status == NO_ACTION) {
@@ -281,8 +296,13 @@ void show_popup_slider(enum ACTION action, int rx, double min, double max, doubl
     gtk_widget_show(popup_scale);
     gtk_widget_set_sensitive(popup_scale, FALSE);
     gtk_container_add(GTK_CONTAINER(content), popup_scale);
+    g_signal_connect(scale_dialog, "destroy", G_CALLBACK(scale_destroy_cb), NULL);
     scale_timer = g_timeout_add(2000, scale_timeout_cb, NULL);
-    gtk_dialog_run(GTK_DIALOG(scale_dialog));
+    if (popup_nonmodal) {
+      gtk_widget_show(scale_dialog);
+    } else {
+      gtk_dialog_run(GTK_DIALOG(scale_dialog));
+    }
   } else {
     //
     // c) if a pop-up slider for THIS action is still on display, adjust value and reset timeout

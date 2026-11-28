@@ -332,7 +332,7 @@ static void pan_value_changed_cb(GtkWidget *widget, gpointer data) {
   g_mutex_unlock(&pan_zoom_mutex);
 }
 
-void set_pan(int rx, double value) {
+static void set_pan_internal(int rx, double value, gboolean popup) {
   //t_print("set_pan: value=%f\n",value);
   if (rx >= receivers) { return; }
   if (receiver[rx]->zoom == 1) {
@@ -345,11 +345,19 @@ void set_pan(int rx, double value) {
   receiver[rx]->pan = ival;
   if (display_zoompan && rx == active_receiver->id) {
     gtk_range_set_value(GTK_RANGE(pan_scale), receiver[rx]->pan);
-  } else {
+  } else if (popup) {
     char title[64];
     snprintf(title, 64, "Pan RX%d", rx + 1);
     show_popup_slider(PAN, rx, 0.0, receiver[rx]->pixels - receiver[rx]->width, 1.00, receiver[rx]->pan, title);
   }
+}
+
+void set_pan(int rx, double value) {
+  set_pan_internal(rx, value, TRUE);
+}
+
+void set_pan_automatic(int rx, double value) {
+  set_pan_internal(rx, value, FALSE);
 }
 
 void remote_set_pan(int rx, double value) {

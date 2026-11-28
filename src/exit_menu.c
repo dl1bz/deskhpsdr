@@ -51,10 +51,6 @@ void stop_program(void) {
   t_print("%s: cleanup global cURL...\n", __func__);
   curl_global_cleanup();
   if (rigctl_tcp_enable) {
-    rigctld_enabled = 0;
-    if (use_rigctld) {
-      stop_rigctld();
-    }
     shutdown_tcp_rigctl();
   }
   if (have_saturn_xdma) {

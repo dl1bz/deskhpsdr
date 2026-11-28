@@ -46,6 +46,7 @@ extern void update_slider_ps_btn(void);
 extern void update_slider_nr_btn(gboolean show_widget);
 extern void update_attenuation_label(void);
 extern void update_drive_scale(void);
+extern void sliders_set_popup_nonmodal(gboolean enabled);
 extern void update_slider_bbcompr_scale(gboolean show_widget);
 extern void update_slider_bbcompr_button(gboolean show_widget);
 extern void update_slider_lev_button(gboolean show_widget);

@@ -328,6 +328,78 @@ typedef struct {
   TCI_HANDLER handler;
 } TCI_DISPATCH;
 
+// Only the LWS worker submits synchronous GUI commands.  It retains ownership
+// of the CLIENT and the parsed command until the main-loop callback returns.
+// A pending request must be cancelled before the main thread joins the worker.
+typedef struct {
+  CLIENT *client;
+  const TCI_CMD *cmd;
+  TCI_HANDLER handler;
+  gboolean done;
+} TCI_MAIN_REQUEST;
+
+static GMutex tci_main_mutex;
+static GCond tci_main_cond;
+static gboolean tci_main_accepting;
+static guint tci_main_source;
+static TCI_MAIN_REQUEST *tci_main_pending;
+
+static gboolean tci_main_dispatch(gpointer data) {
+  (void) data;
+  g_mutex_lock(&tci_main_mutex);
+  TCI_MAIN_REQUEST *request = tci_main_pending;
+  tci_main_pending = NULL;
+  tci_main_source = 0;
+  g_mutex_unlock(&tci_main_mutex);
+  if (request != NULL) {
+    if (g_atomic_int_get(&request->client->running)) {
+      // Do not enter a nested GTK loop while the LWS worker is waiting.
+      sliders_set_popup_nonmodal(TRUE);
+      request->handler(request->client, request->cmd);
+      sliders_set_popup_nonmodal(FALSE);
+    }
+    g_mutex_lock(&tci_main_mutex);
+    request->done = TRUE;
+    g_cond_signal(&tci_main_cond);
+    g_mutex_unlock(&tci_main_mutex);
+  }
+  return G_SOURCE_REMOVE;
+}
+
+static void tci_main_start(void) {
+  g_mutex_lock(&tci_main_mutex);
+  tci_main_accepting = TRUE;
+  g_mutex_unlock(&tci_main_mutex);
+}
+
+// Called on the GTK main thread, before stopping or joining the LWS worker.
+static void tci_main_stop(void) {
+  g_mutex_lock(&tci_main_mutex);
+  tci_main_accepting = FALSE;
+  if (tci_main_pending != NULL) {
+    g_source_remove(tci_main_source);
+    tci_main_source = 0;
+    tci_main_pending->done = TRUE;
+    tci_main_pending = NULL;
+    g_cond_signal(&tci_main_cond);
+  }
+  g_mutex_unlock(&tci_main_mutex);
+}
+
+static void tci_dispatch_on_main(CLIENT *client, const TCI_CMD *cmd, TCI_HANDLER handler) {
+  TCI_MAIN_REQUEST request = { client, cmd, handler, FALSE };
+  g_mutex_lock(&tci_main_mutex);
+  if (tci_main_accepting && g_atomic_int_get(&client->running)) {
+    tci_main_pending = &request;
+    // Same priority as existing TCI idle setters (mode, RIT, split, etc.).
+    tci_main_source = g_idle_add(tci_main_dispatch, NULL);
+    while (!request.done) {
+      g_cond_wait(&tci_main_cond, &tci_main_mutex);
+    }
+  }
+  g_mutex_unlock(&tci_main_mutex);
+}
+
 static void tci_handle_text(CLIENT *client, char *msg);
 static const TCI_DISPATCH tci_dispatch[];
 
@@ -380,6 +452,7 @@ void launch_tci(void) {
   cw_engine_set_start_delay(tci_cw_macros_delay_ms);
   cw_engine_set_empty_callback(tci_cw_macros_empty);
   rtty_engine_set_buffer_empty_callback(tci_rtty_buffer_empty);
+  tci_main_start();
   g_atomic_int_set(&tci_running, 1);
   tci_server_thread_id = g_thread_new("tci lws server", tci_lws_server, GINT_TO_POINTER(tci_port));
 }
@@ -393,6 +466,7 @@ static int tci_has_clients(void) {
 }
 
 void tci_send_stop_and_flush(void) {
+  tci_main_stop();
   if (!g_atomic_int_get(&tci_running) || tci_lws_context == NULL) {
     return;
   }
@@ -431,6 +505,7 @@ void tci_send_stop_and_flush(void) {
 // if TCI is disabled there.
 //
 void shutdown_tci(void) {
+  tci_main_stop();
   t_print("%s\n", __func__);
   tci_audio_set_active(0);
   tci_audio_set_wakeup_callback(NULL);
@@ -5557,7 +5632,22 @@ static void tci_handle_text(CLIENT *client, char *msg) {
       t_print("TCI%d %s: too many args (%d > %d)\n", client->seq, d->name, cmd.argc, d->max_args);
       return;
     }
-    d->handler(client, &cmd);
+    // These setters access GTK (including the band-change path), the
+    // shared apply state (lock setters), or the panadapter's label array.
+    // Keep read-only queries and the audio/IQ transport on the LWS thread.
+    if ((d->handler == tci_cmd_vfo && cmd.argc >= 3) ||
+        (d->handler == tci_cmd_drive && cmd.argc >= 2) ||
+        (d->handler == tci_cmd_tune_drive && cmd.argc >= 2) ||
+        (d->handler == tci_cmd_lock && cmd.argc >= 2) ||
+        (d->handler == tci_cmd_vfo_lock && (cmd.argc >= 3 ||
+                                            (cmd.argc == 2 && tci_is_bool_arg(cmd.argv[1])))) ||
+        d->handler == tci_cmd_spot || d->handler == tci_cmd_spot_delete ||
+        d->handler == tci_cmd_spot_clear) {
+      // Apply before processing the next text command (including queries/TX).
+      tci_dispatch_on_main(client, &cmd, d->handler);
+    } else {
+      d->handler(client, &cmd);
+    }
     return;
   }
   if (!handled && rigctl_debug) {
