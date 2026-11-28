@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.8.14</string>
+	<string>2.8.15</string>
 	<key>CFBundleVersion</key>
-	<string>20814</string>
+	<string>20815</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
     <key>CFBundleGetInfoString</key>
