@@ -16,6 +16,7 @@ deskhpsdr
 !release/
 !release/deskhpsdr
 prepare/*
+tests/*
 deskHPSDR.app
 hpsdrsim
 wdspWisdom*

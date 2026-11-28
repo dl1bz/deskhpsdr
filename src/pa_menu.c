@@ -376,7 +376,7 @@ void pa_menu(GtkWidget *parent) {
       gtk_widget_set_name(band_label, "boldlabel");
       gtk_widget_show(band_label);
       gtk_grid_attach(GTK_GRID(grid), band_label, (b / 6) * 2, (b % 6) + 1, 1, 1);
-      GtkWidget *pa_r = gtk_spin_button_new_with_range(38.8, 100.0, 0.1);
+      GtkWidget *pa_r = gtk_spin_button_new_with_range(38.8, 70.0, 0.1);
       pa_r_spin[bandGen] = pa_r;
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(pa_r), (double) band->pa_calibration);
       gtk_widget_show(pa_r);
@@ -390,7 +390,7 @@ void pa_menu(GtkWidget *parent) {
       gtk_widget_set_name(band_label, "boldlabel");
       gtk_widget_show(band_label);
       gtk_grid_attach(GTK_GRID(grid), band_label, (b / 6) * 2, (b % 6) + 1, 1, 1);
-      GtkWidget *pa_r = gtk_spin_button_new_with_range(38.8, 100.0, 0.1);
+      GtkWidget *pa_r = gtk_spin_button_new_with_range(38.8, 70.0, 0.1);
       pa_r_spin[i] = pa_r;
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(pa_r), (double) band->pa_calibration);
       gtk_widget_show(pa_r);
@@ -405,7 +405,7 @@ void pa_menu(GtkWidget *parent) {
         gtk_widget_set_name(band_label, "boldlabel");
         gtk_widget_show(band_label);
         gtk_grid_attach(GTK_GRID(grid), band_label, (b / 6) * 2, (b % 6) + 1, 1, 1);
-        GtkWidget *pa_r = gtk_spin_button_new_with_range(38.8, 100.0, 0.1);
+        GtkWidget *pa_r = gtk_spin_button_new_with_range(38.8, 70.0, 0.1);
         pa_r_spin[i] = pa_r;
         gtk_spin_button_set_value(GTK_SPIN_BUTTON(pa_r), (double) band->pa_calibration);
         gtk_widget_show(pa_r);

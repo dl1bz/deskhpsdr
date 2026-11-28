@@ -180,7 +180,6 @@ static uint32_t ddc_sequence[MAX_DDC];
 
 static unsigned long tx_iq_sequence = 0;
 
-static uint32_t highprio_rcvd_sequence = 0;
 static uint32_t micsamples_sequence = 0;
 
 #ifdef __APPLE__
@@ -484,6 +483,28 @@ static void new_protocol_high_priority(void);
 static void new_protocol_general(void);
 static void new_protocol_receive_specific(void);
 static void new_protocol_transmit_specific(void);
+static int p2_receiver_adc_assignment(int ddc, int fallback_adc);
+
+// Keep the attenuation of ADCs not assigned to a receiver at 31 dB.
+// Use the same ADC/DDC assignment as the RX-specific packet.
+static void p2_receiver_attenuation(int diversity_rx, int att[2]) {
+  att[0] = att[1] = 31;
+  if (diversity_rx) {
+    att[0] = att[1] = adc[0].attenuation & 0x1F;
+    return;
+  }
+  for (int i = 0; i < receivers; i++) {
+    int ddc = i;
+    if (device == NEW_DEVICE_ANGELIA || device == NEW_DEVICE_ORION ||
+        device == NEW_DEVICE_ORION2 || device == NEW_DEVICE_SATURN) {
+      ddc += 2;
+    }
+    int adc_id = p2_receiver_adc_assignment(ddc, receiver[i]->adc);
+    if (adc_id >= 0 && adc_id < 2) {
+      att[adc_id] = adc[adc_id].attenuation & 0x1F;
+    }
+  }
+}
 static gpointer new_protocol_thread(gpointer data);
 static gpointer new_protocol_rxaudio_thread(gpointer data);
 static gpointer new_protocol_txiq_thread(gpointer data);
@@ -2193,12 +2214,10 @@ static void new_protocol_high_priority(void) {
   //
   // ADC step attenuator of ADC0 and ADC1
   //
-  high_priority_buffer_to_radio[1443] = adc[0].attenuation;
-  if (diversity_enabled && !xmit) {
-    high_priority_buffer_to_radio[1442] = adc[0].attenuation; // DIVERSITY RX: ADC0 att value for ADC1 as well
-  } else {
-    high_priority_buffer_to_radio[1442] = adc[1].attenuation;
-  }
+  int rx_att[2];
+  p2_receiver_attenuation(diversity_enabled && !xmit, rx_att);
+  high_priority_buffer_to_radio[1443] = rx_att[0];
+  high_priority_buffer_to_radio[1442] = rx_att[1];
   //
   //  Upon transmitting with PA enabled, set the attenuators to maximum attenuation
   //  Exception: use value of transmitter->attenuation if transmitting with PURESIGNAL.
@@ -2212,8 +2231,9 @@ static void new_protocol_high_priority(void) {
     high_priority_buffer_to_radio[1442] = 31;
     high_priority_buffer_to_radio[1443] = 31;
   }
-  if (xmit && transmitter->puresignal) {
-    high_priority_buffer_to_radio[1442] = transmitter->attenuation;
+  if (xmit && (transmitter->puresignal || (duplex && transmitter->twotone))) {
+    // Same ADC0 feedback path as in the TX-specific packet.
+    high_priority_buffer_to_radio[1443] = transmitter->attenuation & 0x1F;
   }
   new_protocol_trace_diversity_high_priority(xmit, rxvfo, txvfo, rxant, txant, alex0, alex1,
       DDCfrequency[0], DDCfrequency[1]);
@@ -2337,8 +2357,10 @@ static void new_protocol_transmit_specific(void) {
   //
   // Setting of the ADC0/ADC1 step attenuators while transmitting
   //
-  transmit_specific_buffer[59] = adc[0].attenuation;
-  transmit_specific_buffer[58] = adc[1].attenuation;
+  int tx_att[2];
+  p2_receiver_attenuation(0, tx_att);
+  transmit_specific_buffer[59] = tx_att[0];
+  transmit_specific_buffer[58] = tx_att[1];
   if (local_pa_enable) {
     transmit_specific_buffer[58] = 31;   // ADC1
     transmit_specific_buffer[59] = 31;   // ADC0
@@ -2627,7 +2649,6 @@ void new_protocol_menu_start(void) {
   high_priority_sequence = 0;
   rx_specific_sequence = 0;
   tx_specific_sequence = 0;
-  highprio_rcvd_sequence = 0;
   micsamples_sequence = 0;
   audio_sequence = 0;
   tx_iq_sequence = 0;
@@ -2952,6 +2973,32 @@ static gpointer new_protocol_txiq_thread(gpointer data) {
   return NULL;
 }
 
+// Validate UDP data before diagnostics, jitter buffering or dispatch.
+// The decoders consume six bytes per complex I/Q sample. Allow shorter
+// frames and trailing padding if the declared samples fit the datagram.
+static int p2_rx_packet_length_valid(const unsigned char *buffer, int length, int port) {
+  // A full receive buffer may indicate truncation by recvfrom(). The
+  // supported P2 datagrams are smaller than NET_BUFFER_SIZE.
+  if (length < 0 || length >= NET_BUFFER_SIZE) {
+    return 0;
+  }
+  if (port >= RX_IQ_TO_HOST_PORT_0 && port <= RX_IQ_TO_HOST_PORT_7) {
+    if (length < 16) {
+      return 0;
+    }
+    int samples = ((int)buffer[14] << 8) | buffer[15];
+    return samples > 0 && samples <= (length - 16) / 6;
+  }
+  if (port == HIGH_PRIORITY_TO_HOST_PORT) {
+    return length >= 60;
+  }
+  if (port == MIC_LINE_TO_HOST_PORT) {
+    return length >= 4 + 2 * MIC_SAMPLES;
+  }
+  // Command replies are ignored; unknown ports are handled by the dispatcher.
+  return 1;
+}
+
 static gpointer new_protocol_thread(gpointer data) {
   t_print("new_protocol_thread\n");
   /*
@@ -3016,6 +3063,10 @@ static gpointer new_protocol_thread(gpointer data) {
       break;
     }
     sourceport = ntohs(addr.sin_port);
+    if (!p2_rx_packet_length_valid(buffer, bytesread, sourceport)) {
+      release_my_buffer(mybuf);
+      continue;
+    }
     int ingress_stream = -1;
     if (sourceport >= RX_IQ_TO_HOST_PORT_0 && sourceport <= RX_IQ_TO_HOST_PORT_7) {
       ingress_stream = sourceport - RX_IQ_TO_HOST_PORT_0;
@@ -3369,7 +3420,15 @@ static gpointer iq_thread(gpointer data) {
     //  for each DDC we have set up which action to be taken
     //  (and, possibly, for which receiver)
     //
-    switch (rxcase[ddc]) {
+    int action = rxcase[ddc];
+    // PS and Diversity consume two complex samples per iteration. Check
+    // the current action at consumption time, since it can change while
+    // an otherwise valid datagram is queued.
+    if ((action == RXACTION_PS || action == RXACTION_DIV) && (buffer[15] & 1)) {
+      release_my_buffer(mybuf);
+      continue;
+    }
+    switch (action) {
     case RXACTION_SKIP:
       break;
     case RXACTION_NORMAL:
@@ -3585,6 +3644,31 @@ static void process_ps_iq_data(const unsigned char *buffer) {
   }
 }
 
+// Only the high-priority consumer owns this sequence state. The buffer
+// generation changes on a protocol restart, so accept the first status
+// of each session regardless of its initial sequence number.
+static int p2_high_priority_accept_sequence(uint32_t sequence, uint32_t generation, int owner) {
+  static int last_owner = -1;
+  static uint32_t last_generation;
+  static uint32_t expected;
+  if (owner == last_owner && generation == last_generation) {
+    if (sequence != expected) {
+      t_print("HighPrio SeqErr Expected=%lu Seen=%lu\n",
+              (unsigned long)expected, (unsigned long)sequence);
+      // UDP loss is counted once at socket ingress. Do not apply an old
+      // status packet to PTT, paddles, TX inhibit or auto-tune.
+      if (sequence - expected >= UINT32_C(0x80000000)) {
+        return 0;
+      }
+    }
+  } else {
+    last_owner = owner;
+    last_generation = generation;
+  }
+  expected = sequence + 1;
+  return 1;
+}
+
 static void process_high_priority(void) {
   unsigned long sequence;
   int previous_ptt;
@@ -3603,16 +3687,12 @@ static void process_high_priority(void) {
   static unsigned int adc0_acc = 0;
   static unsigned int adc1_acc = 0;
   const unsigned char *buffer = high_priority_buffer->buffer;
-  sequence = ((buffer[0] & 0xFF) << 24) + ((buffer[1] & 0xFF) << 16) + ((buffer[2] & 0xFF) << 8) + (buffer[3] & 0xFF);
-  if (sequence != highprio_rcvd_sequence) {
-    t_print("HighPrio SeqErr Expected=%lu Seen=%lu\n",
-            (unsigned long) highprio_rcvd_sequence, (unsigned long) sequence);
-    // UDP loss is counted once at socket ingress.
-    if ((uint32_t)(sequence - highprio_rcvd_sequence) < UINT32_C(0x80000000)) {
-      highprio_rcvd_sequence = sequence + 1;
-    }
-  } else {
-    highprio_rcvd_sequence++;
+  sequence = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) |
+             ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
+  if (!p2_high_priority_accept_sequence((uint32_t)sequence,
+                                        high_priority_buffer->generation,
+                                        high_priority_buffer->owner)) {
+    return;
   }
   previous_ptt = radio_ptt;
   previous_dot = radio_dot;

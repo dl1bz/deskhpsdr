@@ -2885,7 +2885,9 @@ void tx_xmit_captured_data_end(const TRANSMITTER *tx) {
     SetTXALevelerSt(tx->id, tx->lev_enable);
     SetTXACFCOMPPrePeq(tx->id, tx->cfc_post[0]);
     SetTXACFCOMPRun(tx->id, tx->cfc);
-    SetTXAosctrlRun(tx->id, tx->compressor && (tx->compressor_level > 0.0));
+    SetTXACFCOMPPeqRun(tx->id, tx->cfc_eq);
+    SetTXAosctrlRun(tx->id, tx->compressor && tx->cessb_enable &&
+                    tx->compressor_level > 0.0 && !tx->low_latency);
     SetTXACompressorRun(tx->id, tx->compressor);
   } else if (is_vk) {
     if (use_tx_audiochain) {
@@ -2896,9 +2898,16 @@ void tx_xmit_captured_data_end(const TRANSMITTER *tx) {
       SetTXALevelerSt(tx->id, tx->lev_enable);
       SetTXACFCOMPPrePeq(tx->id, tx->cfc_post[0]);
       SetTXACFCOMPRun(tx->id, tx->cfc);
-      SetTXAosctrlRun(tx->id, tx->compressor && (tx->compressor_level > 0.0));
+      SetTXACFCOMPPeqRun(tx->id, tx->cfc_eq);
+      SetTXAosctrlRun(tx->id, tx->compressor && tx->cessb_enable &&
+                      tx->compressor_level > 0.0 && !tx->low_latency);
       SetTXACompressorRun(tx->id, tx->compressor);
     }
+  }
+  // DEXP was disabled for capture and for both voice-keyer paths.
+  // Restore it through the normal mode-aware configuration (DIGL/DIGU).
+  if (is_cap || is_vk) {
+    tx_set_dexp(tx);
   }
 }
 

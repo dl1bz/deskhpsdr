@@ -153,7 +153,8 @@ static unsigned char control_in[5] = {0x00, 0x00, 0x00, 0x00, 0x00};
 static atomic_int P1running = 0;
 static atomic_int p1_initialized = 0;
 
-static uint32_t last_seq_num = -0xffffffff;
+static uint32_t last_seq_num;
+static atomic_int p1_rx_sequence_reset = 1;
 static int tx_fifo_flag = 0;
 
 static int current_rx = 0;
@@ -1156,11 +1157,29 @@ static void open_tcp_socket(void) {
   t_print("TCP socket established: %d\n", tcp_socket);
 }
 
+// Validate the envelope before accessing the sequence or either OZY frame.
+// Non-data packets (e.g. discovery replies) have a different length.
+static int p1_rx_packet_length_valid(const unsigned char *buffer, int length) {
+  if (length < 3) {
+    return 0;
+  }
+  if (buffer[0] == 0xEF && buffer[1] == 0xFE && buffer[2] == 1) {
+    if (length < 8) {
+      return 0;
+    }
+    if (buffer[3] == 6 && length != 8 + 2 * OZY_BUFFER_SIZE) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 #ifndef __APPLE__
 static gpointer receive_thread(gpointer arg) {
   struct sockaddr_in addr;
   socklen_t length;
-  unsigned char buffer[1032];
+  // One extra byte lets UDP receive detect an oversized EP6 datagram.
+  unsigned char buffer[8 + 2 * OZY_BUFFER_SIZE + 1];
   int bytes_read;
   int ret, left;
   int ep;
@@ -1235,17 +1254,20 @@ static gpointer receive_thread(gpointer arg) {
       }
       last_rx_time = now_rx;
 #endif
+      if (!p1_rx_packet_length_valid(buffer, bytes_read)) { continue; }
       if (buffer[0] == 0xEF && buffer[1] == 0xFE) {
         switch (buffer[2]) {
         case 1:
           // get the end point
           ep = buffer[3] & 0xFF;
           // get the sequence number
-          sequence = ((buffer[4] & 0xFF) << 24) + ((buffer[5] & 0xFF) << 16) + ((buffer[6] & 0xFF) << 8) + (buffer[7] & 0xFF);
+          sequence = ((uint32_t)buffer[4] << 24) | ((uint32_t)buffer[5] << 16) |
+                     ((uint32_t)buffer[6] << 8) | (uint32_t)buffer[7];
           // A sequence error with a seqnum of zero usually indicates a METIS restart
           // and is no error condition
-          if (sequence == 0) {
-            // A zero sequence usually indicates a METIS restart.
+          if (atomic_exchange_explicit(&p1_rx_sequence_reset, 0, memory_order_acq_rel) ||
+              (sequence == 0 && last_seq_num != 0)) {
+            // Accept the first packet and preserve METIS restart detection.
             last_seq_num = sequence;
           } else if (sequence != last_seq_num + 1) {
             uint32_t expected = last_seq_num + 1;
@@ -1254,6 +1276,9 @@ static gpointer receive_thread(gpointer arg) {
                     (long) last_seq_num, (long) sequence, (unsigned long) missing);
             if (missing != 0) {
               last_seq_num = sequence;
+            } else if (ep == 6) {
+              // A duplicate or late EP6 packet must not enter the IQ pipeline.
+              break;
             }
           } else {
             last_seq_num = sequence;
@@ -1292,7 +1317,8 @@ static gpointer receive_thread(gpointer arg) {
 static gpointer receive_thread(gpointer arg) {
   struct sockaddr_in addr;
   socklen_t length = sizeof(addr);
-  unsigned char buffer[1032];
+  // One extra byte lets UDP receive detect an oversized EP6 datagram.
+  unsigned char buffer[8 + 2 * OZY_BUFFER_SIZE + 1];
   int bytes_read;
   int ret, left;
   int ep;
@@ -1369,14 +1395,16 @@ static gpointer receive_thread(gpointer arg) {
         if (bytes_read >= 0 || errno != EAGAIN) { break; }
       }
       if (bytes_read <= 0 || !atomic_load_explicit(&P1running, memory_order_acquire)) { continue; }
+      if (!p1_rx_packet_length_valid(buffer, bytes_read)) { continue; }
       if (buffer[0] == 0xEF && buffer[1] == 0xFE) {
         switch (buffer[2]) {
         case 1:
           ep = buffer[3] & 0xFF;
-          sequence = ((buffer[4] & 0xFF) << 24) | ((buffer[5] & 0xFF) << 16) |
-                     ((buffer[6] & 0xFF) << 8) | (buffer[7] & 0xFF);
-          if (sequence == 0) {
-            // A zero sequence usually indicates a METIS restart.
+          sequence = ((uint32_t)buffer[4] << 24) | ((uint32_t)buffer[5] << 16) |
+                     ((uint32_t)buffer[6] << 8) | (uint32_t)buffer[7];
+          if (atomic_exchange_explicit(&p1_rx_sequence_reset, 0, memory_order_acq_rel) ||
+              (sequence == 0 && last_seq_num != 0)) {
+            // Accept the first packet and preserve METIS restart detection.
             last_seq_num = sequence;
           } else if (sequence != last_seq_num + 1) {
             uint32_t expected = last_seq_num + 1;
@@ -1385,6 +1413,9 @@ static gpointer receive_thread(gpointer arg) {
                     (long) last_seq_num, (long) sequence, (unsigned long) missing);
             if (missing != 0) {
               last_seq_num = sequence;
+            } else if (ep == 6) {
+              // A duplicate or late EP6 packet must not enter the IQ pipeline.
+              break;
             }
           } else {
             last_seq_num = sequence;
@@ -2838,7 +2869,12 @@ void ozy_send_buffer(void) {
         //
         // Standard HPSDR ADC0 attenuator
         //
-        output_buffer[C4] = 0x20 | (adc[0].attenuation & 0x1F);
+        int att0 = 31;
+        if (old_protocol_diversity_rx_active() || receiver[0]->adc == 0 ||
+            (receivers > 1 && receiver[1]->adc == 0)) {
+          att0 = adc[0].attenuation & 0x1F;
+        }
+        output_buffer[C4] = 0x20 | att0;
         if (radio_is_transmitting()) {
           if (pa_enabled && !txband->disablePA) {
             output_buffer[C4] = 0x3F;
@@ -2861,7 +2897,11 @@ void ozy_send_buffer(void) {
         if (old_protocol_diversity_rx_active()) {
           output_buffer[C1] = 0x20 | (adc[0].attenuation & 0x1F);
         } else {
-          output_buffer[C1] = 0x20 | (adc[1].attenuation & 0x1F);
+          int att1 = 31;
+          if (receiver[0]->adc == 1 || (receivers > 1 && receiver[1]->adc == 1)) {
+            att1 = adc[1].attenuation & 0x1F;
+          }
+          output_buffer[C1] = 0x20 | att1;
         }
 #ifdef __AH4IOB__
         if (radio_is_transmitting() && pa_enabled && !txband->disablePA && !hl2_pa_enable_suppressed) {
@@ -3496,6 +3536,7 @@ static void metis_restart(void) {
   // start the data flowing
   // No mutex here, since metis_restart() is mutex protected
   if (device != DEVICE_OZY) {
+    atomic_store_explicit(&p1_rx_sequence_reset, 1, memory_order_release);
     metis_start_stop(1);
   }
 }
