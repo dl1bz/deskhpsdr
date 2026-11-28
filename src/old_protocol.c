@@ -1972,28 +1972,29 @@ static void process_ozy_byte(int b) {
     state++;
     break;
   case LEFT_SAMPLE_HI:
-    left_sample = (int)((signed char) b << 16);
+    // Sign-extend the high byte arithmetically, then add the lower bytes.
+    left_sample = ((b ^ 0x80) - 0x80) * 65536;
     state++;
     break;
   case LEFT_SAMPLE_MID:
-    left_sample |= (int)((((unsigned char) b) << 8) & 0xFF00);
+    left_sample += (int)((((unsigned char) b) << 8) & 0xFF00);
     state++;
     break;
   case LEFT_SAMPLE_LOW:
-    left_sample |= (int)((unsigned char) b & 0xFF);
+    left_sample += (int)((unsigned char) b & 0xFF);
     left_sample_double = (double) left_sample * 1.1920928955078125E-7;
     state++;
     break;
   case RIGHT_SAMPLE_HI:
-    right_sample = (int)((signed char) b << 16);
+    right_sample = ((b ^ 0x80) - 0x80) * 65536;
     state++;
     break;
   case RIGHT_SAMPLE_MID:
-    right_sample |= (int)((((unsigned char) b) << 8) & 0xFF00);
+    right_sample += (int)((((unsigned char) b) << 8) & 0xFF00);
     state++;
     break;
   case RIGHT_SAMPLE_LOW:
-    right_sample |= (int)((unsigned char) b & 0xFF);
+    right_sample += (int)((unsigned char) b & 0xFF);
     right_sample_double = (double) right_sample * 1.1920928955078125E-7;
     if (radio_is_transmitting() && transmitter->puresignal) {
       //

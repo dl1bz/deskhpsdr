@@ -3329,10 +3329,8 @@ void saturn_post_iq_data(int ddc, mybuffer *mybuf) {
   // Check sequence HERE
   //
   unsigned const char *buffer = mybuf->buffer;
-  uint32_t sequence = ((buffer[0] & 0xFF) << 24)
-                      + ((buffer[1] & 0xFF) << 16)
-                      + ((buffer[2] & 0xFF) << 8)
-                      + (buffer[3] & 0xFF);
+  uint32_t sequence = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) |
+                      ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
   if (ddc_sequence[ddc] != sequence) {
     t_print("%s: DDC(%d) sequence error: expected %lu got %lu\n", __func__, ddc,
             (unsigned long) ddc_sequence[ddc], (unsigned long) sequence);
@@ -3408,7 +3406,8 @@ static gpointer iq_thread(gpointer data) {
     //
     //  TEMP: perform additional sequence check
     //
-    sequence = ((buffer[0] & 0xFF) << 24) + ((buffer[1] & 0xFF) << 16) + ((buffer[2] & 0xFF) << 8) + (buffer[3] & 0xFF);
+    sequence = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) |
+               ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
     if (expected_sequence == 0) { expected_sequence = sequence; }
     if (sequence != expected_sequence) {
       t_print("%s: DDC(%d) sequence error: expected %lu got %lu\n", __func__, ddc,
@@ -3483,12 +3482,13 @@ static void process_iq_data(const unsigned char *buffer, RECEIVER *rx, int adc) 
   b = 16;
   int i;
   for (i = 0; i < samplesperframe; i++) {
-    leftsample   = (int)((signed char) buffer[b++]) << 16;
-    leftsample  |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    leftsample  |= (int)((unsigned char) buffer[b++] & 0xFF);
-    rightsample  = (int)((signed char) buffer[b++]) << 16;
-    rightsample |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    rightsample |= (int)((unsigned char) buffer[b++] & 0xFF);
+    // Sign-extend the high byte arithmetically, then add the lower bytes.
+    leftsample   = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    leftsample  += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    leftsample  += (int)((unsigned char) buffer[b++] & 0xFF);
+    rightsample  = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    rightsample += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    rightsample += (int)((unsigned char) buffer[b++] & 0xFF);
     if (leftsample >= P2_SOFT_ADC_OVF_POS_THRESHOLD ||
         leftsample <= P2_SOFT_ADC_OVF_NEG_THRESHOLD ||
         rightsample >= P2_SOFT_ADC_OVF_POS_THRESHOLD ||
@@ -3540,12 +3540,12 @@ static void process_div_iq_data(const unsigned char *buffer) {
   b = 16;
   int i;
   for (i = 0; i < samplesperframe; i += 2) {
-    leftsample0   = (int)((signed char) buffer[b++]) << 16;
-    leftsample0  |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    leftsample0  |= (int)((unsigned char) buffer[b++] & 0xFF);
-    rightsample0  = (int)((signed char) buffer[b++]) << 16;
-    rightsample0 |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    rightsample0 |= (int)((unsigned char) buffer[b++] & 0xFF);
+    leftsample0   = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    leftsample0  += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    leftsample0  += (int)((unsigned char) buffer[b++] & 0xFF);
+    rightsample0  = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    rightsample0 += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    rightsample0 += (int)((unsigned char) buffer[b++] & 0xFF);
     if (leftsample0 >= P2_SOFT_ADC_OVF_POS_THRESHOLD ||
         leftsample0 <= P2_SOFT_ADC_OVF_NEG_THRESHOLD ||
         rightsample0 >= P2_SOFT_ADC_OVF_POS_THRESHOLD ||
@@ -3554,12 +3554,12 @@ static void process_div_iq_data(const unsigned char *buffer) {
     }
     leftsampledouble0 = (double) leftsample0 * 1.1920928955078125E-7;
     rightsampledouble0 = (double) rightsample0 * 1.1920928955078125E-7;
-    leftsample1   = (int)((signed char) buffer[b++]) << 16;
-    leftsample1  |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    leftsample1  |= (int)((unsigned char) buffer[b++] & 0xFF);
-    rightsample1  = (int)((signed char) buffer[b++]) << 16;
-    rightsample1 |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    rightsample1 |= (int)((unsigned char) buffer[b++] & 0xFF);
+    leftsample1   = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    leftsample1  += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    leftsample1  += (int)((unsigned char) buffer[b++] & 0xFF);
+    rightsample1  = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    rightsample1 += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    rightsample1 += (int)((unsigned char) buffer[b++] & 0xFF);
     if (leftsample1 >= P2_SOFT_ADC_OVF_POS_THRESHOLD ||
         leftsample1 <= P2_SOFT_ADC_OVF_NEG_THRESHOLD ||
         rightsample1 >= P2_SOFT_ADC_OVF_POS_THRESHOLD ||
@@ -3611,20 +3611,20 @@ static void process_ps_iq_data(const unsigned char *buffer) {
   b = 16;
   int i;
   for (i = 0; i < samplesperframe; i += 2) {
-    leftsample0   = (int)((signed char) buffer[b++]) << 16;
-    leftsample0  |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    leftsample0  |= (int)((unsigned char) buffer[b++] & 0xFF);
-    rightsample0  = (int)((signed char) buffer[b++]) << 16;
-    rightsample0 |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    rightsample0 |= (int)((unsigned char) buffer[b++] & 0xFF);
+    leftsample0   = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    leftsample0  += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    leftsample0  += (int)((unsigned char) buffer[b++] & 0xFF);
+    rightsample0  = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    rightsample0 += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    rightsample0 += (int)((unsigned char) buffer[b++] & 0xFF);
     leftsampledouble0 = (double) leftsample0 * 1.1920928955078125E-7;
     rightsampledouble0 = (double) rightsample0 * 1.1920928955078125E-7;
-    leftsample1   = (int)((signed char) buffer[b++]) << 16;
-    leftsample1  |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    leftsample1  |= (int)((unsigned char) buffer[b++] & 0xFF);
-    rightsample1  = (int)((signed char) buffer[b++]) << 16;
-    rightsample1 |= (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
-    rightsample1 |= (int)((unsigned char) buffer[b++] & 0xFF);
+    leftsample1   = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    leftsample1  += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    leftsample1  += (int)((unsigned char) buffer[b++] & 0xFF);
+    rightsample1  = ((int)(buffer[b++] ^ 0x80) - 0x80) * 65536;
+    rightsample1 += (int)((((unsigned char) buffer[b++]) << 8) & 0xFF00);
+    rightsample1 += (int)((unsigned char) buffer[b++] & 0xFF);
     leftsampledouble1 = (double) leftsample1 * 1.1920928955078125E-7;
     rightsampledouble1 = (double) rightsample1 * 1.1920928955078125E-7;
     tx_add_ps_iq_samples(transmitter, leftsampledouble1, rightsampledouble1, leftsampledouble0, rightsampledouble0);
@@ -3855,11 +3855,12 @@ static void process_high_priority(void) {
 }
 
 static void process_mic_data(const unsigned char *buffer) {
-  unsigned long sequence;
+  uint32_t sequence;
   int b;
   int i;
   float fsample;
-  sequence = ((buffer[0] & 0xFF) << 24) + ((buffer[1] & 0xFF) << 16) + ((buffer[2] & 0xFF) << 8) + (buffer[3] & 0xFF);
+  sequence = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) |
+             ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
   if (sequence != micsamples_sequence) {
     t_print("MicSample SeqErr Expected=%lu Seen=%lu\n",
             (unsigned long) micsamples_sequence, (unsigned long) sequence);
