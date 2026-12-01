@@ -236,7 +236,7 @@ void calc_compE(CFCOMP a) {
 void calc_cfcomp(CFCOMP a) {
   int i;
   a->incr = a->fsize / a->ovrlp;
-  if (a->fsize > a->bsize) {
+  if (a->fsize > a->bsize && a->bsize <= a->incr) {
     a->iasize = a->fsize;
   } else {
     a->iasize = a->bsize + a->fsize - a->incr;
