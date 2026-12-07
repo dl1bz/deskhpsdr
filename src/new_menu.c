@@ -86,7 +86,9 @@ int active_menu = NO_MENU;
 
 int menu_active_receiver_changed(void *data) {
   if (sub_menu != NULL) {
-    gtk_window_close(GTK_WINDOW(sub_menu));
+    if (!vfo_menu_close(sub_menu)) {
+      gtk_window_close(GTK_WINDOW(sub_menu));
+    }
   }
   return FALSE;
 }
@@ -106,7 +108,9 @@ static void cleanup(void) {
     main_menu = NULL;
   }
   if (sub_menu != NULL) {
-    gtk_window_close(GTK_WINDOW(sub_menu));
+    if (!vfo_menu_close(sub_menu)) {
+      gtk_window_close(GTK_WINDOW(sub_menu));
+    }
   }
   active_menu = NO_MENU;
   // radio_save_state();
@@ -753,7 +757,9 @@ void new_menu(void) {
       g_signal_connect_after(opened_submenu, "destroy",
                              G_CALLBACK(return_to_main_menu_cb), NULL);
     }
-    gtk_window_close(GTK_WINDOW(sub_menu));
+    if (!vfo_menu_close(sub_menu)) {
+      gtk_window_close(GTK_WINDOW(sub_menu));
+    }
     return;
   }
   if (main_menu == NULL) {

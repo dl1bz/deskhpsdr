@@ -57,38 +57,39 @@ static int btn_actions[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, -5, 0, -6, -2, -3, -4, -1
 
 static GtkWidget *btn[16];
 
-static void cleanup(void) {
-  if (dialog != NULL) {
-    GtkWidget *tmp = dialog;
-    dialog = NULL;
-    gtk_widget_destroy(tmp);
-    sub_menu = NULL;
-    active_menu  = NO_MENU;
-    vfo_num_pad(-1, myvfo);
-    // radio_save_state();
+// Close only the actual VFO dialog, synchronously on the GTK thread.
+gboolean vfo_menu_close(GtkWidget *widget) {
+  if (widget == NULL || widget != dialog) {
+    return FALSE;
   }
+  gtk_widget_destroy(widget);
+  return TRUE;
 }
 
 static void close_cb(GtkButton *button, gpointer data) {
-  (void)button;
   (void)data;
-  cleanup();
+  vfo_menu_close(gtk_widget_get_toplevel(GTK_WIDGET(button)));
 }
 
 static gboolean delete_event_cb(GtkWidget *widget, GdkEvent *event, gpointer data) {
-  (void)widget;
   (void)event;
   (void)data;
-  cleanup();
+  vfo_menu_close(widget);
   return TRUE;
 }
 
 static void destroy_cb(GtkWidget *widget, gpointer data) {
-  (void)widget;
   (void)data;
+  if (widget != dialog) {
+    return;
+  }
   dialog = NULL;
-  sub_menu = NULL;
-  active_menu = NO_MENU;
+  label = NULL;
+  if (sub_menu == widget) {
+    sub_menu = NULL;
+    active_menu = NO_MENU;
+  }
+  vfo_num_pad(-1, myvfo);
 }
 
 // cppcheck-suppress constParameterCallback
@@ -171,7 +172,11 @@ static void lock_cb(GtkWidget *widget, gpointer data) {
 
 void vfo_menu(GtkWidget *parent, int id) {
   int i, row;
-  myvfo = id; // store this for cleanup()
+  // Never overwrite the pointers of a still-live VFO dialog.
+  if (dialog != NULL) {
+    vfo_menu_close(dialog);
+  }
+  myvfo = id; // store this for destroy_cb()
   dialog = gtk_dialog_new();
   gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(parent));
   gtk_window_set_position(GTK_WINDOW(dialog), GTK_WIN_POS_CENTER_ON_PARENT);

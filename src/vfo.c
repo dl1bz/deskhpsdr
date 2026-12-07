@@ -2736,6 +2736,10 @@ void vfo_update(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean vfo_press_event_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  // GTK emits additional double/triple press events after ordinary presses.
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   int v;
   switch (event->button) {
   case GDK_BUTTON_PRIMARY:

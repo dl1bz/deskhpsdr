@@ -20,3 +20,5 @@
 */
 
 extern void vfo_menu(GtkWidget *parent, int vfo);
+
+extern gboolean vfo_menu_close(GtkWidget *widget);
