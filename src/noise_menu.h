@@ -20,6 +20,7 @@
 */
 
 extern void noise_menu(GtkWidget *parent);
+extern gboolean noise_menu_close(GtkWidget *widget);
 
 extern void update_noise(void);
 extern void update_noise_menu(void);

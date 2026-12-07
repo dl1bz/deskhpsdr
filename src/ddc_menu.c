@@ -114,6 +114,9 @@ static void close_button_clicked_cb(GtkButton *button, gpointer data) {
 }
 
 static gboolean reset_hermes_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -124,6 +127,9 @@ static gboolean reset_hermes_cb(GtkWidget *widget, GdkEventButton *event, gpoint
 }
 
 static gboolean reset_anan100d_1ant_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -134,6 +140,9 @@ static gboolean reset_anan100d_1ant_cb(GtkWidget *widget, GdkEventButton *event,
 }
 
 static gboolean reset_anan100d_2ant_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;

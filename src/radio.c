@@ -1128,12 +1128,18 @@ static gboolean hideall_cb(GtkWidget *widget, GdkEventButton *event, gpointer da
 
 // cppcheck-suppress constParameterCallback
 static gboolean menu_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   new_menu();
   return TRUE;
 }
 
 // cppcheck-suppress constParameterCallback
 static gboolean exit_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   stop_program();
   exit(EXIT_SUCCESS);
   return TRUE;

@@ -252,6 +252,9 @@ static void tx_levels_render(TRANSMITTER *tx) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean tx_panadapter_button_press_event_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   switch (event->button) {
   case GDK_BUTTON_SECONDARY:
     g_idle_add(ext_start_tx, NULL);

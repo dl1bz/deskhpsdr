@@ -44,7 +44,7 @@ static GtkWidget *calibgrid;
 static GtkWidget *spin[11];
 static GtkWidget *pa_r_spin[BANDS + XVTRS];
 
-static void reset_cb(GtkWidget *widget, gpointer data);
+static gboolean reset_cb(GtkWidget *widget, GdkEventButton *event, gpointer data);
 
 static void cleanup(void) {
   if (dialog != NULL) {
@@ -209,10 +209,14 @@ static void new_calib(gboolean flag) {
   g_signal_connect(reset_b, "button-press-event", G_CALLBACK(reset_cb), NULL);
 }
 
-static void reset_cb(GtkWidget *widget, gpointer data) {
+static gboolean reset_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   clear_W();
   new_calib(TRUE);
   gtk_widget_show_all(calibgrid);
+  return TRUE;
 }
 
 static void max_power_changed_cb(GtkWidget *widget, gpointer data) {

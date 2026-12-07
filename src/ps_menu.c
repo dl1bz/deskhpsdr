@@ -907,7 +907,10 @@ static void auto_cb(GtkWidget *widget, gpointer data) {
   }
 }
 
-static void resume_cb(GtkWidget *widget, gpointer data) {
+static gboolean resume_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   // Set the attenuation to zero if auto-adjusting and resuming.
   // A very high attenuation value here could lead to no PS calculation
   // done in WDSP, and hence no attenuation adjustment.
@@ -922,6 +925,7 @@ static void resume_cb(GtkWidget *widget, gpointer data) {
     }
     tx_ps_resume(transmitter);
   }
+  return TRUE;
 }
 
 static void feedback_cb(GtkWidget *widget, gpointer data) {
@@ -929,10 +933,14 @@ static void feedback_cb(GtkWidget *widget, gpointer data) {
 }
 
 // cppcheck-suppress constParameterCallback
-static void reset_cb(GtkWidget *widget, gpointer data) {
+static gboolean reset_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   if (transmitter->puresignal) {
     tx_ps_reset(transmitter);
   }
+  return TRUE;
 }
 
 static void twotone_cb(GtkWidget *widget, gpointer data) {

@@ -107,6 +107,9 @@ static void use_cw_dp_filter_cb(GtkWidget *widget, gpointer data) {
 }
 
 static gboolean default_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   int mode = vfo[active_receiver->id].mode;
   int f = GPOINTER_TO_INT(data);
   int low, high;

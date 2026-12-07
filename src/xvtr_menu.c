@@ -165,12 +165,18 @@ static void destroy_cb(GtkWidget *widget, gpointer data) {
   active_menu = NO_MENU;
 }
 
-static gboolean update_cb(void) {
+static gboolean update_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   save_xvtr();
   return TRUE;
 }
 
 static gboolean reset_cb(GtkWidget *widget, GdkEvent *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   int i = GPOINTER_TO_INT(data);
   BAND *xvtr = band_get_band(i);
   BANDSTACK *bandstack = xvtr->bandstack;

@@ -86,7 +86,7 @@ int active_menu = NO_MENU;
 
 int menu_active_receiver_changed(void *data) {
   if (sub_menu != NULL) {
-    if (!vfo_menu_close(sub_menu)) {
+    if (!vfo_menu_close(sub_menu) && !noise_menu_close(sub_menu)) {
       gtk_window_close(GTK_WINDOW(sub_menu));
     }
   }
@@ -108,7 +108,7 @@ static void cleanup(void) {
     main_menu = NULL;
   }
   if (sub_menu != NULL) {
-    if (!vfo_menu_close(sub_menu)) {
+    if (!vfo_menu_close(sub_menu) && !noise_menu_close(sub_menu)) {
       gtk_window_close(GTK_WINDOW(sub_menu));
     }
   }
@@ -336,6 +336,9 @@ static void destroy_cb(GtkWidget *widget, gpointer data) {
 //
 // cppcheck-suppress constParameterCallback
 static gboolean restart_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   cleanup();
   radio_protocol_restart();
   return TRUE;
@@ -346,6 +349,9 @@ static gboolean restart_cb(GtkWidget *widget, GdkEventButton *event, gpointer da
 // no top bar with an "Iconify" button.
 //
 static gboolean minimize_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   cleanup();
   gtk_window_iconify(GTK_WINDOW(top_window));
   return TRUE;
@@ -354,6 +360,9 @@ static gboolean minimize_cb(GtkWidget *widget, GdkEventButton *event, gpointer d
 #ifdef SATURN
 // cppcheck-suppress constParameterCallback
 static gboolean saturn_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -364,6 +373,9 @@ static gboolean saturn_cb(GtkWidget *widget, GdkEventButton *event, gpointer dat
 #endif
 
 static gboolean about_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -372,6 +384,9 @@ static gboolean about_cb(GtkWidget *widget, GdkEventButton *event, gpointer data
 }
 
 static gboolean radio_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -381,6 +396,9 @@ static gboolean radio_cb(GtkWidget *widget, GdkEventButton *event, gpointer data
 
 // cppcheck-suppress constParameterCallback
 static gboolean rx_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -389,6 +407,9 @@ static gboolean rx_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
 }
 
 static gboolean ant_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -397,6 +418,9 @@ static gboolean ant_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) 
 }
 
 static gboolean display_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -405,6 +429,9 @@ static gboolean display_cb(GtkWidget *widget, GdkEventButton *event, gpointer da
 }
 
 static gboolean pa_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -413,6 +440,9 @@ static gboolean pa_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
 }
 
 static gboolean rigctl_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -421,6 +451,9 @@ static gboolean rigctl_cb(GtkWidget *widget, GdkEventButton *event, gpointer dat
 }
 
 static gboolean toolbar_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -429,6 +462,9 @@ static gboolean toolbar_cb(GtkWidget *widget, GdkEventButton *event, gpointer da
 }
 
 static gboolean cw_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -437,6 +473,9 @@ static gboolean cw_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
 }
 
 static gboolean oc_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -445,6 +484,9 @@ static gboolean oc_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
 }
 
 static gboolean extras_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -460,6 +502,9 @@ static void ddc_cb(GtkButton *button, gpointer data) {
 
 
 static gboolean xvtr_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -468,6 +513,9 @@ static gboolean xvtr_cb(GtkWidget *widget, GdkEventButton *event, gpointer data)
 }
 
 static gboolean discovery_options_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -476,6 +524,9 @@ static gboolean discovery_options_cb(GtkWidget *widget, GdkEventButton *event, g
 }
 
 static gboolean equalizer_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -495,6 +546,9 @@ void start_meter(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean meter_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -540,6 +594,9 @@ void start_filter(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean mode_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -549,6 +606,9 @@ static gboolean mode_cb(GtkWidget *widget, GdkEventButton *event, gpointer data)
 
 // cppcheck-suppress constParameterCallback
 static gboolean filter_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -558,6 +618,9 @@ static gboolean filter_cb(GtkWidget *widget, GdkEventButton *event, gpointer dat
 
 // cppcheck-suppress constParameterCallback
 static gboolean noise_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -567,6 +630,9 @@ static gboolean noise_cb(GtkWidget *widget, GdkEventButton *event, gpointer data
 
 // cppcheck-suppress constParameterCallback
 static gboolean vfo_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -576,6 +642,9 @@ static gboolean vfo_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) 
 
 // cppcheck-suppress constParameterCallback
 static gboolean band_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -585,6 +654,9 @@ static gboolean band_cb(GtkWidget *widget, GdkEventButton *event, gpointer data)
 
 // cppcheck-suppress constParameterCallback
 static gboolean bstk_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -594,6 +666,9 @@ static gboolean bstk_cb(GtkWidget *widget, GdkEventButton *event, gpointer data)
 
 // cppcheck-suppress constParameterCallback
 static gboolean store_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -612,6 +687,9 @@ void start_noise(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean agc_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -635,6 +713,9 @@ void start_vox(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean vox_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -649,6 +730,9 @@ void start_dsp(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean dsp_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -662,6 +746,9 @@ void start_diversity(void) {
 }
 
 static gboolean screen_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -671,6 +758,9 @@ static gboolean screen_cb(GtkWidget *widget, GdkEventButton *event, gpointer dat
 
 // cppcheck-suppress constParameterCallback
 static gboolean diversity_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -705,6 +795,9 @@ void start_tx(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean tx_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -721,6 +814,9 @@ void start_ps(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean ps_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -736,6 +832,9 @@ void start_midi(void) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean midi_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   (void)widget;
   (void)event;
   (void)data;
@@ -757,7 +856,7 @@ void new_menu(void) {
       g_signal_connect_after(opened_submenu, "destroy",
                              G_CALLBACK(return_to_main_menu_cb), NULL);
     }
-    if (!vfo_menu_close(sub_menu)) {
+    if (!vfo_menu_close(sub_menu) && !noise_menu_close(sub_menu)) {
       gtk_window_close(GTK_WINDOW(sub_menu));
     }
     return;

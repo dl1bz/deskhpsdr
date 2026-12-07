@@ -71,6 +71,9 @@ static void destroy_cb(GtkWidget *widget, gpointer data) {
 }
 
 static gboolean store_select_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   int ind = GPOINTER_TO_INT(data);
   char fw[16];
   char sm[16];
@@ -103,6 +106,9 @@ static gboolean store_select_cb(GtkWidget *widget, GdkEventButton *event, gpoint
 
 // cppcheck-suppress constParameterCallback
 static gboolean recall_select_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   int ind = GPOINTER_TO_INT(data);
   recall_memory_slot(ind);
   return FALSE;

@@ -158,6 +158,9 @@ static void toolbar_menu_action_label(char *label, size_t label_size, int action
 }
 
 static gboolean switch_cb(GtkWidget *widget, GdkEvent *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   SWITCH *sw = (SWITCH *) data;
   int action = action_dialog_with_hide(dialog, MIDI_KEY, TYPE_HIDE_TOOLBAR, sw->switch_function);
   char label[16];

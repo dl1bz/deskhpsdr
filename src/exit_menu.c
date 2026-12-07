@@ -98,6 +98,9 @@ static void destroy_cb(GtkWidget *widget, gpointer data) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean exit_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   stop_program();
   exit(EXIT_SUCCESS);
   return TRUE;

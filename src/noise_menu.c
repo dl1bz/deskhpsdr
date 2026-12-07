@@ -69,42 +69,42 @@ static RECEIVER *noise_menu_get_rx(gpointer data) {
 }
 
 
-static void cleanup(void) {
-  if (dialog != NULL) {
-    GtkWidget *tmp = dialog;
-    dialog = NULL;
-    gtk_widget_destroy(tmp);
-    memset(noise_menu_pages, 0, sizeof(noise_menu_pages));
-    noise_menu_headerbar = NULL;
-    noise_menu_stack = NULL;
-    noise_menu_rx_buttons[0] = NULL;
-    noise_menu_rx_buttons[1] = NULL;
-    sub_menu = NULL;
-    active_menu  = NO_MENU;
-    // radio_save_state();
+gboolean noise_menu_close(GtkWidget *widget) {
+  if (widget == NULL || widget != dialog) {
+    return FALSE;
   }
+  gtk_widget_destroy(widget);
+  return TRUE;
 }
 
 static void close_cb(GtkButton *button, gpointer data) {
-  (void)button;
   (void)data;
-  cleanup();
+  noise_menu_close(gtk_widget_get_toplevel(GTK_WIDGET(button)));
 }
 
 static gboolean delete_event_cb(GtkWidget *widget, GdkEvent *event, gpointer data) {
-  (void)widget;
   (void)event;
   (void)data;
-  cleanup();
+  noise_menu_close(widget);
   return TRUE;
 }
 
 static void destroy_cb(GtkWidget *widget, gpointer data) {
-  (void)widget;
   (void)data;
+  if (widget != dialog) {
+    return;
+  }
   dialog = NULL;
-  sub_menu = NULL;
-  active_menu = NO_MENU;
+  memset(noise_menu_pages, 0, sizeof(noise_menu_pages));
+  noise_menu_headerbar = NULL;
+  noise_menu_stack = NULL;
+  noise_menu_rx_buttons[0] = NULL;
+  noise_menu_rx_buttons[1] = NULL;
+  noise_menu_updating_rx_buttons = FALSE;
+  if (sub_menu == widget) {
+    sub_menu = NULL;
+    active_menu = NO_MENU;
+  }
 }
 
 static void nr_cb(GtkToggleButton *widget, gpointer data);
@@ -1164,6 +1164,10 @@ static GtkWidget *build_noise_page(RECEIVER *rx, NOISE_MENU_PAGE *page) {
 }
 
 void noise_menu(GtkWidget *parent) {
+  if (dialog != NULL) {
+    gtk_window_present(GTK_WINDOW(dialog));
+    return;
+  }
   dialog = gtk_dialog_new();
   gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(parent));
   gtk_window_set_position(GTK_WINDOW(dialog), GTK_WIN_POS_CENTER_ON_PARENT);

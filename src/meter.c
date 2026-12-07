@@ -221,6 +221,9 @@ meter_draw_cb(GtkWidget *widget, cairo_t   *cr, gpointer   data) {
 
 // cppcheck-suppress constParameterCallback
 static gboolean meter_press_event_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   start_meter();
   return TRUE;
 }

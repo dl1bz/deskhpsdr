@@ -54,6 +54,9 @@ static void cleanup(void) {
 }
 
 static gboolean default_cb(GtkWidget *widget, GdkEvent *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   cleanup();
   switch_menu(top_window);
   return TRUE;

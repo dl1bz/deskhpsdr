@@ -699,6 +699,9 @@ static double panadapter_get_cursor_rf_frequency(RECEIVER *rx, double x) {
 }
 
 static gboolean panadapter_button_press_event_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   RECEIVER *rx = (RECEIVER *) data;
   if (event->button == GDK_BUTTON_SECONDARY) {
     if (event->state & GDK_SHIFT_MASK) {

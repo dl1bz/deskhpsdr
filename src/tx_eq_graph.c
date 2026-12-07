@@ -244,6 +244,9 @@ static gboolean query_tooltip_cb(GtkWidget *widget, gint x, gint y, gboolean key
 }
 
 static gboolean button_press_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   TX_EQ_GRAPH *g = data;
   if (event->button != 1) { return FALSE; }
   GtkAllocation a;

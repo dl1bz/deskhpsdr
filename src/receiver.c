@@ -119,6 +119,9 @@ void rx_weak_notify(gpointer data, GObject  *obj) {
 
 // cppcheck-suppress constParameterPointer
 gboolean rx_button_press_event(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  if (event->type != GDK_BUTTON_PRESS) {
+    return TRUE;
+  }
   const RECEIVER *rx = (RECEIVER *) data;
   if (rx == active_receiver) {
     if (event->button == GDK_BUTTON_PRIMARY) {
