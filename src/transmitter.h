@@ -53,6 +53,11 @@ typedef struct _transmitter {
   float *monitor_output_i;
   float *monitor_output_q;
 
+  // Native RTTY local monitor, owned by the TX sample producer.
+  int rtty_sidetone_started;
+  float rtty_sidetone_prev_input;
+  float rtty_sidetone_prev_output;
+
   float *pixel_samples;
   int display_panadapter;
   int display_waterfall;
@@ -298,6 +303,8 @@ extern void   tx_set_monitor_gain_db(double gain_db);
 extern double tx_get_monitor_gain_db(void);
 extern void   tx_set_monitor_post(int state);
 extern int    tx_get_monitor_post(void);
+extern void   tx_set_rtty_sidetone_level(int percent);
+extern int    tx_get_rtty_sidetone_level(void);
 extern void   tx_set_mode(TRANSMITTER* tx, int m);
 extern void   tx_set_out_of_band(TRANSMITTER *tx);
 extern void   tx_set_pre_emphasize(const TRANSMITTER *tx);

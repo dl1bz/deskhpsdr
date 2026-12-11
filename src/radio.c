@@ -2989,6 +2989,9 @@ static void radio_restore_state(void) {
   GetPropI0("block_cat_rx_if_tune",                          block_cat_rx_if_tune);
   GetPropI0("tx_filter_low",                                 tx_filter_low);
   GetPropI0("tx_filter_high",                                tx_filter_high);
+  int rtty_sidetone_percent = 0;
+  GetPropI0("rtty_sidetone_level",                            rtty_sidetone_percent);
+  tx_set_rtty_sidetone_level(rtty_sidetone_percent);
   GetPropI0("cw_keys_reversed",                              cw_keys_reversed);
   GetPropI0("cw_keyer_speed",                                cw_keyer_speed);
   GetPropI0("cw_keyer_mode",                                 cw_keyer_mode);
@@ -3302,6 +3305,7 @@ void radio_save_state(void) {
   SetPropI0("block_cat_rx_if_tune",                          block_cat_rx_if_tune);
   SetPropI0("tx_filter_low",                                 tx_filter_low);
   SetPropI0("tx_filter_high",                                tx_filter_high);
+  SetPropI0("rtty_sidetone_level",                           tx_get_rtty_sidetone_level());
   SetPropI0("cw_keys_reversed",                              cw_keys_reversed);
   SetPropI0("cw_keyer_speed",                                cw_keyer_speed);
   SetPropI0("cw_keyer_mode",                                 cw_keyer_mode);

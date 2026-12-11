@@ -38,6 +38,7 @@
 #include "message.h"
 #include "main.h"
 #include "audio.h"
+#include "transmitter.h"
 
 static GtkWidget *dialog = NULL;
 static GtkWidget *serial_baud[MAX_SERIAL + 2];
@@ -105,6 +106,11 @@ static void rigctl_value_changed_cb(GtkWidget *widget, gpointer data) {
 
 static void rigctl_debug_cb(GtkWidget *widget, gpointer data) {
   rigctl_debug = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
+}
+
+static void rtty_sidetone_level_cb(GtkSpinButton *widget, gpointer data) {
+  (void) data;
+  tx_set_rtty_sidetone_level(gtk_spin_button_get_value_as_int(widget));
 }
 
 static void tci_debug_cb(GtkWidget *widget, gpointer data) {
@@ -696,21 +702,24 @@ void rigctl_menu(GtkWidget *parent) {
   gtk_widget_set_size_request(w, -1, 3);
   gtk_grid_attach(GTK_GRID(grid), w, 0, row, 7, 1);
   row++;
+  int col = 0;
   w = gtk_label_new("TCI");
   gtk_widget_set_name(w, "boldlabel");
   gtk_widget_set_halign(w, GTK_ALIGN_END);
-  gtk_grid_attach(GTK_GRID(grid), w, 0, row, 1, 1);
+  gtk_grid_attach(GTK_GRID(grid), w, col, row, 1, 1);
+  col++;
   tci_port_select = gtk_spin_button_new_with_range(1025, 65535, 1);
   gtk_widget_set_tooltip_text(tci_port_select, "Select TCI port\n"
                               "(only accessible if TCI is OFF)");
   gtk_spin_button_set_value(GTK_SPIN_BUTTON(tci_port_select), (double) tci_port);
-  gtk_grid_attach(GTK_GRID(grid), tci_port_select, 1, row, 1, 1);
+  gtk_grid_attach(GTK_GRID(grid), tci_port_select, col, row, 1, 1);
   g_signal_connect(tci_port_select, "value_changed", G_CALLBACK(tci_port_changed_cb), NULL);
   if (tci_enable) {
     gtk_widget_set_sensitive(tci_port_select, FALSE);
   } else {
     gtk_widget_set_sensitive(tci_port_select, TRUE);
   }
+  col++;
   w = gtk_check_button_new_with_label("Enable");
   gtk_widget_set_name(w, "boldlabel");
   gtk_widget_set_tooltip_text(w, "Enable / Disable TCI\n"
@@ -718,21 +727,39 @@ void rigctl_menu(GtkWidget *parent) {
                               "need to be switched OFF");
   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), tci_enable);
   gtk_widget_show(w);
-  gtk_grid_attach(GTK_GRID(grid), w, 2, row, 1, 1);
+  gtk_grid_attach(GTK_GRID(grid), w, col, row, 1, 1);
   g_signal_connect(w, "toggled", G_CALLBACK(tci_enable_cb), NULL);
   //-----------------------------------------------------------------------------------------------------------------
 #ifdef __APPLE__
+  col++;
   w = gtk_check_button_new_with_label("RumLogNG compatibility");
   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), tci_cmd_uppercase);
   gtk_widget_set_tooltip_text(w,
                               "Send all CW specific TCI commands UPPERCASE\n"
                               "since RumLogNG has a problem if send all lowercase.");
   gtk_widget_show(w);
-  gtk_grid_attach(GTK_GRID(grid), w, 3, row, 1, 1);
+  gtk_grid_attach(GTK_GRID(grid), w, col, row, 1, 1);
   g_signal_connect(w, "toggled", G_CALLBACK(btn_toggle_cb), &tci_cmd_uppercase);
 #endif
-  //-----------------------------------------------------------------------------------------------------------------
-  int col = 1;
+  //------------------------------------------------------------------------------------------------------------------------
+  if (can_transmit && (protocol == ORIGINAL_PROTOCOL || protocol == NEW_PROTOCOL)) {
+    col++;
+    w = gtk_label_new("RTTY Sidetone (%)");
+    gtk_widget_set_name(w, "boldlabel");
+    gtk_widget_set_halign(w, GTK_ALIGN_START);
+    gtk_grid_attach(GTK_GRID(grid), w, col, row, 1, 1);
+    col++;
+    GtkWidget *rtty_sidetone = gtk_spin_button_new_with_range(0.0, 100.0, 5.0);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(rtty_sidetone), tx_get_rtty_sidetone_level());
+    gtk_widget_set_tooltip_text(rtty_sidetone,
+                                "Native RTTY sidetone on the active receiver's local audio device.\n"
+                                "0 = off; independent of TX Monitor and RF power.");
+    gtk_widget_set_halign(rtty_sidetone, GTK_ALIGN_START);
+    gtk_grid_attach(GTK_GRID(grid), rtty_sidetone, col, row, 1, 1);
+    g_signal_connect(rtty_sidetone, "value-changed", G_CALLBACK(rtty_sidetone_level_cb), NULL);
+  }
+  //------------------------------------------------------------------------------------------------------------------------
+  col = 1;
   row++;
   w = gtk_label_new("TCI RX Audio ATT");
   gtk_widget_set_name(w, "boldlabel");
@@ -817,7 +844,6 @@ void rigctl_menu(GtkWidget *parent) {
   gtk_grid_attach(GTK_GRID(grid), w, col, row, 2, 1);
   g_signal_connect(w, "toggled", G_CALLBACK(chkbtn_toggle_cb), &tci_audio_monitor);
 #endif
-  //------------------------------------------------------------------------------------------------------------------------
   //------------------------------------------------------------------------------------------------------------------------
   gtk_container_add(GTK_CONTAINER(content), grid);
   sub_menu = dialog;

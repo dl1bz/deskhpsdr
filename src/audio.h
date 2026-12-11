@@ -45,6 +45,7 @@ extern void audio_close_output(RECEIVER *rx);
 extern int audio_write(RECEIVER *rx, float left_sample, float right_sample);
 extern int audio_write_monitor(RECEIVER *rx, float left_sample, float right_sample);
 extern int cw_audio_write(RECEIVER *rx, float sample);
+extern void audio_write_rtty_sidetone(RECEIVER *rx, const float *samples, int frames);
 extern int audio_test_start(RECEIVER *rx);
 extern void audio_test_stop(RECEIVER *rx);
 extern void audio_release_cards(void);

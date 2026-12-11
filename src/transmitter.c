@@ -91,6 +91,7 @@ int cw_not_ready = 1;
 static _Atomic int mon_enabled = 0;
 static _Atomic int tx_monitor_post = 1;
 static _Atomic double tx_monitor_gain = 0.5;
+static _Atomic int rtty_sidetone_level = 0; // 0..100 percent, 0 = off
 
 double ctcss_frequencies[CTCSS_FREQUENCIES] = {
   67.0,  71.9,  74.4,  77.0,  79.7,  82.5,  85.4,  88.5,  91.5,  94.8,
@@ -1543,6 +1544,43 @@ int tx_get_monitor_post(void) {
   return atomic_load_explicit(&tx_monitor_post, memory_order_relaxed);
 }
 
+void tx_set_rtty_sidetone_level(int percent) {
+  atomic_store_explicit(&rtty_sidetone_level, CLAMP(percent, 0, 100), memory_order_relaxed);
+}
+
+int tx_get_rtty_sidetone_level(void) {
+  return atomic_load_explicit(&rtty_sidetone_level, memory_order_relaxed);
+}
+
+static void tx_rtty_sidetone(TRANSMITTER *tx, int txmode) {
+  RECEIVER *rx = active_receiver;
+  int level = tx_get_rtty_sidetone_level();
+  if (level == 0 || rx == NULL || !rx->local_audio ||
+      (txmode != modeDIGL && txmode != modeDIGU) || !rtty_engine_is_active()) {
+    tx->rtty_sidetone_started = 0;
+    return;
+  }
+  // P1 is already 48 kHz; P2 IQ is 192 kHz. The RTTY tones are well
+  // below Nyquist at 48 kHz. Match HPSDRmobile's direct I-component tap.
+  int ratio = tx->ratio;
+  int frames = tx->output_samples / ratio;
+  if (!tx->rtty_sidetone_started) {
+    tx->rtty_sidetone_prev_input = (float)tx->iq_output_buffer[0];
+    tx->rtty_sidetone_prev_output = 0.0f;
+    tx->rtty_sidetone_started = 1;
+  }
+  for (int i = 0; i < frames; i++) {
+    float input = (float)tx->iq_output_buffer[2 * i * ratio];
+    // 20 Hz one-pole DC blocker at 48 kHz, as in HPSDRmobile.
+    float sample = input - tx->rtty_sidetone_prev_input +
+                   0.9973854f * tx->rtty_sidetone_prev_output;
+    tx->rtty_sidetone_prev_input = input;
+    tx->rtty_sidetone_prev_output = sample;
+    tx->monitor_input_i[i] = CLAMP(sample * (0.01f * level), -1.0f, 1.0f);
+  }
+  audio_write_rtty_sidetone(rx, tx->monitor_input_i, frames);
+}
+
 static int tx_monitor_allowed(TRANSMITTER *tx, int txmode) {
   return atomic_load_explicit(&mon_enabled, memory_order_relaxed) &&
          radio_is_transmitting() && !tune && !tx->twotone && !tx->noise &&
@@ -1678,6 +1716,9 @@ static void tx_full_buffer(TRANSMITTER *tx) {
   // the two "if (cwmode)" clauses give the same result.
   // cwmode only valid in the old protocol, in the new protocol we use a different mechanism
   int txmode = vfo_get_tx_mode();
+  if (!radio_is_transmitting() || !rtty_engine_is_active()) {
+    tx->rtty_sidetone_started = 0;
+  }
   cwmode = (txmode == modeCWL || txmode == modeCWU) && !tune && !tx->twotone && !tx->noise;
   switch (protocol) {
   case ORIGINAL_PROTOCOL:
@@ -1842,6 +1883,8 @@ static void tx_full_buffer(TRANSMITTER *tx) {
           break;
         }
       }
+      // Monitor only after this native IQ block has been handed to the protocol.
+      tx_rtty_sidetone(tx, txmode);
     } else if (cwmode) {
       //
       // "pulse shape case":

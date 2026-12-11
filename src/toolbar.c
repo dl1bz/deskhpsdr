@@ -148,7 +148,7 @@ static gboolean toolbar_button_press_cb(GtkWidget *widget G_GNUC_UNUSED, GdkEven
 
 // cppcheck-suppress constParameterCallback
 static gboolean toolbar_button_released_cb(GtkWidget *widget G_GNUC_UNUSED, GdkEventButton *event G_GNUC_UNUSED,
-                                       gpointer data) {
+    gpointer data) {
   int i = GPOINTER_TO_INT(data);
   //t_print("%s: %d action=%d\n",__func__,i,toolbar_switches[i].switch_function);
   schedule_action(toolbar_button_action(i), RELEASED, 0);

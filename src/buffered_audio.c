@@ -1276,6 +1276,59 @@ int audio_write_monitor(RECEIVER *rx, float left, float right) {
   return audio_write_internal(rx, left, right, 1);
 }
 
+/*
+ * Native RTTY delivers complete 48 kHz blocks, unlike the per-sample CW
+ * producer. Use the existing independent sidetone ring, leaving RX audio
+ * (including DUPLEX) and the CW producer's state untouched.
+ */
+void audio_write_rtty_sidetone(RECEIVER *rx, const float *samples, int frames) {
+  if (rx == NULL || frames < 3 || frames > (MY_RING_BUFFER_SIZE - 512) / 3 ||
+      atomic_load_explicit(&rx->audio_test_active, memory_order_acquire) ||
+      !g_mutex_trylock(&rx->local_audio_mutex)) {
+    return;
+  }
+  if (rx->audio_backend_output_handle != NULL && rx->sidetone_buffer != NULL) {
+    int inpt = atomic_load_explicit(&rx->sidetone_buffer_inpt, memory_order_relaxed);
+    int outpt = atomic_load_explicit(&rx->sidetone_buffer_outpt, memory_order_acquire);
+    int queued = inpt - outpt;
+    if (queued < 0) { queued += MY_RING_BUFFER_SIZE; }
+    // Never reset the live consumer cursor. Bound monitor latency after stalls.
+    if (queued <= 2 * frames + CW_LAT_TARGET &&
+        queued + frames + CW_LAT_TARGET + 1 < MY_RING_BUFFER_SIZE) {
+      if (queued == 0) {
+        for (int i = 0; i < CW_LAT_TARGET; i++) {
+          rx->sidetone_buffer[inpt] = 0.0f;
+          if (++inpt == MY_RING_BUFFER_SIZE) { inpt = 0; }
+        }
+        queued = CW_LAT_TARGET;
+      }
+      // Unlike CW, RTTY has no gaps in which to insert or delete silence.
+      // Correct clock drift gradually by interpolating at most one sample
+      // per block; this changes only the monitor, never transmitted IQ.
+      int count = frames;
+      if (queued < CW_LAT_LOW) { count++; }
+      if (queued > CW_LAT_HIGH) { count--; }
+      for (int i = 0; i < count; i++) {
+        float sample;
+        if (count == frames) {
+          sample = samples[i];
+        } else {
+          double pos = (double)i * (frames - 1) / (count - 1);
+          int j = (int)pos;
+          sample = samples[j];
+          if (j + 1 < frames) {
+            sample += (float)(pos - j) * (samples[j + 1] - sample);
+          }
+        }
+        rx->sidetone_buffer[inpt] = sample;
+        if (++inpt == MY_RING_BUFFER_SIZE) { inpt = 0; }
+      }
+      atomic_store_explicit(&rx->sidetone_buffer_inpt, inpt, memory_order_release);
+    }
+  }
+  g_mutex_unlock(&rx->local_audio_mutex);
+}
+
 int cw_audio_write(RECEIVER *rx, float sample) {
   if (atomic_load_explicit(&rx->audio_test_active, memory_order_acquire)) {
     return 0;
