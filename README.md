@@ -1,4 +1,4 @@
-## ⚠️ deskHPSDR project is no longer maintained on GitHub.com and has moved to a new location ! ⚠️
+### ⚠️ deskHPSDR project is no longer maintained on GitHub.com and has moved to a new location ! ⚠️
 
 Please switch to our new project homepage and Git repository for all future updates:
 
